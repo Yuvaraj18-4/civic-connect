@@ -1,97 +1,327 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../api';
 import { useAuth } from '../context/AuthContext';
-import { FaCalendarAlt, FaMapMarkerAlt, FaPlus } from 'react-icons/fa';
+import { 
+    FaCalendarAlt, 
+    FaMapMarkerAlt, 
+    FaPlus, 
+    FaThumbsUp, 
+    FaClock, 
+    FaTimes, 
+    FaShieldAlt,
+    FaExclamationTriangle
+} from 'react-icons/fa';
 
 const EventsList = () => {
-    const [events, setEvents] = useState([]);
+    const navigate = useNavigate();
     const { user } = useAuth();
+    const [events, setEvents] = useState([]);
+    const [loading, setLoading] = useState(true);
     const [newEvent, setNewEvent] = useState({ title: '', description: '', date: '', venue: '' });
     const [showForm, setShowForm] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const [interestedEvents, setInterestedEvents] = useState({});
+    const [error, setError] = useState('');
+
+    const fetchEvents = useCallback(async () => {
+        try {
+            setLoading(true);
+            const res = await api.get('/events');
+            setEvents(Array.isArray(res.data) ? res.data : []);
+        } catch (err) {
+            console.error('Error fetching events:', err);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
     useEffect(() => {
         fetchEvents();
-    }, []);
-
-    const fetchEvents = async () => {
-        try {
-            const res = await api.get('/events');
-            setEvents(res.data);
-        } catch (error) {
-            console.error(error);
-        }
-    };
+    }, [fetchEvents]);
 
     const handleCreateEvent = async (e) => {
         e.preventDefault();
+        setError('');
+        setSubmitting(true);
         try {
             await api.post('/events', newEvent);
             setNewEvent({ title: '', description: '', date: '', venue: '' });
             setShowForm(false);
             fetchEvents();
-        } catch (error) {
-            console.error(error);
-            alert('Failed to create event');
+        } catch (err) {
+            console.error(err);
+            setError(err.response?.data?.error || 'Failed to create event. City official privileges required.');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const handleInterested = async (eventId) => {
+        if (!user) {
+            navigate('/login');
+            return;
+        }
+
+        try {
+            const res = await api.post(`/events/${eventId}/interested`);
+            setInterestedEvents(prev => ({ ...prev, [eventId]: true }));
+            setEvents(prev =>
+                prev.map(ev => ev.id === eventId ? { ...ev, interested_count: res.data.interested_count } : ev)
+            );
+        } catch (err) {
+            console.error('Error updating interested status:', err);
         }
     };
 
     return (
-        <div>
-            <div className="flex justify-between items-center mb-4">
-                <h2 style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>Community Events</h2>
-                {user && user.role === 'Admin' && (
-                    <button onClick={() => setShowForm(!showForm)} className="btn btn-primary">
-                        <FaPlus style={{ marginRight: '5px' }} /> {showForm ? 'Cancel' : 'Add Event'}
-                    </button>
-                )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
+            {/* Page Header */}
+            <div className="page-header">
+                <div className="page-header-content">
+                    <h1 className="page-title">Community & Municipal Events</h1>
+                    <p className="page-description">
+                        Town hall hearings, green neighborhood clean-ups, ward forums, and public workshops.
+                    </p>
+                </div>
+                <div className="page-actions">
+                    {user?.role === 'Admin' && (
+                        <button 
+                            onClick={() => setShowForm(!showForm)} 
+                            className="btn btn-primary"
+                        >
+                            {showForm ? <><FaTimes size={13} /> Cancel</> : <><FaPlus size={13} /> Schedule Official Event</>}
+                        </button>
+                    )}
+                </div>
             </div>
 
+            {error && (
+                <div className="alert alert-danger">
+                    <FaExclamationTriangle size={14} /> {error}
+                </div>
+            )}
+
+            {/* Event Creation Form (Admins Only) */}
             {showForm && (
-                <div className="card">
-                    <h3>Add New Event</h3>
-                    <form onSubmit={handleCreateEvent}>
-                        <div className="form-group">
-                            <label>Title</label>
-                            <input type="text" value={newEvent.title} onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })} required />
+                <div className="card card-padding" style={{ border: '2px solid var(--primary-300)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem' }}>
+                        <div>
+                            <span style={{ 
+                                display: 'inline-flex', 
+                                alignItems: 'center', 
+                                gap: '4px', 
+                                fontSize: '0.75rem', 
+                                fontWeight: 700, 
+                                background: 'var(--primary-50)', 
+                                color: 'var(--primary-700)', 
+                                padding: '2px 8px', 
+                                borderRadius: 'var(--radius-full)',
+                                marginBottom: '4px' 
+                            }}>
+                                <FaShieldAlt size={10} /> Official Municipal Dispatch
+                            </span>
+                            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: '4px 0 0 0' }}>Schedule Civic Event</h2>
                         </div>
-                        <div className="form-group">
-                            <label>Description</label>
-                            <textarea value={newEvent.description} onChange={(e) => setNewEvent({ ...newEvent, description: e.target.value })} required rows="3"></textarea>
+                        <button onClick={() => setShowForm(false)} className="btn btn-ghost btn-sm" style={{ padding: '6px' }}>
+                            <FaTimes size={14} />
+                        </button>
+                    </div>
+
+                    <form onSubmit={handleCreateEvent} style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                        <div className="form-group" style={{ margin: 0 }}>
+                            <label className="form-label">Event Title <span className="required">*</span></label>
+                            <input
+                                type="text"
+                                className="form-control"
+                                value={newEvent.title}
+                                onChange={(e) => setNewEvent({ ...newEvent, title: e.target.value })}
+                                placeholder="e.g. Annual Ward 4 Budget Review & Citizen Q&A"
+                                required
+                            />
                         </div>
-                        <div className="form-group">
-                            <label>Date</label>
-                            <input type="datetime-local" value={newEvent.date} onChange={(e) => setNewEvent({ ...newEvent, date: e.target.value })} required />
+
+                        <div className="form-group" style={{ margin: 0 }}>
+                            <label className="form-label">Description & Agenda <span className="required">*</span></label>
+                            <textarea
+                                className="form-control"
+                                value={newEvent.description}
+                                onChange={(e) => setNewEvent({ ...newEvent, description: e.target.value })}
+                                rows="3"
+                                placeholder="Detail the agenda, speakers, objectives, and what attendees should bring..."
+                                required
+                            />
                         </div>
-                        <div className="form-group">
-                            <label>Venue</label>
-                            <input type="text" value={newEvent.venue} onChange={(e) => setNewEvent({ ...newEvent, venue: e.target.value })} />
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '1rem' }}>
+                            <div className="form-group" style={{ margin: 0 }}>
+                                <label className="form-label">Date & Time <span className="required">*</span></label>
+                                <input
+                                    type="datetime-local"
+                                    className="form-control"
+                                    value={newEvent.date}
+                                    onChange={(e) => setNewEvent({ ...newEvent, date: e.target.value })}
+                                    required
+                                />
+                            </div>
+
+                            <div className="form-group" style={{ margin: 0 }}>
+                                <label className="form-label">Venue / Meeting Location</label>
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    value={newEvent.venue}
+                                    onChange={(e) => setNewEvent({ ...newEvent, venue: e.target.value })}
+                                    placeholder="e.g. Municipal Hall Conference Room B"
+                                />
+                            </div>
                         </div>
-                        <button type="submit" className="btn btn-primary">Create Event</button>
+
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', flexWrap: 'wrap' }}>
+                            <button type="button" onClick={() => setShowForm(false)} className="btn btn-secondary" style={{ flex: '1 1 auto', minWidth: '90px', textAlign: 'center' }}>
+                                Cancel
+                            </button>
+                            <button type="submit" disabled={submitting} className="btn btn-primary" style={{ flex: '2 1 auto', minWidth: '160px' }}>
+                                {submitting ? 'Creating Event...' : 'Publish Official Event'}
+                            </button>
+                        </div>
                     </form>
                 </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '20px' }}>
-                {events.map(event => (
-                    <div key={event.id} className="card" style={{ padding: '0', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-                        <div style={{ background: 'var(--primary-color)', padding: '20px', color: 'white', textAlign: 'center' }}>
-                            <div style={{ fontSize: '2rem', fontWeight: 'bold' }}>{new Date(event.date).getDate()}</div>
-                            <div style={{ textTransform: 'uppercase', fontSize: '0.9rem', opacity: 0.9 }}>{new Date(event.date).toLocaleString('default', { month: 'long' })}</div>
-                        </div>
-                        <div style={{ padding: '20px', flex: 1, display: 'flex', flexDirection: 'column' }}>
-                            <h3 style={{ fontSize: '1.2rem', fontWeight: 'bold', marginBottom: '10px' }}>{event.title}</h3>
-                            <div style={{ fontSize: '0.9rem', color: '#64748b', marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <FaCalendarAlt /> {new Date(event.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </div>
-                            <div style={{ fontSize: '0.9rem', color: '#64748b', marginBottom: '15px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <FaMapMarkerAlt /> {event.venue}
-                            </div>
-                            <p style={{ fontSize: '0.95rem', marginBottom: '20px', flex: 1 }}>{event.description}</p>
-                            <button className="btn btn-secondary btn-block">Interested</button>
-                        </div>
+            {/* Events Grid */}
+            {loading ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '1.25rem' }}>
+                    {[1, 2, 3].map(n => (
+                        <div key={n} className="card" style={{ height: '260px', background: 'var(--slate-100)', opacity: 0.6 }} />
+                    ))}
+                </div>
+            ) : events.length === 0 ? (
+                <div className="empty-state">
+                    <div className="empty-state-icon">
+                        <FaCalendarAlt size={24} />
                     </div>
-                ))}
-            </div>
+                    <div className="empty-state-title">No upcoming events scheduled</div>
+                    <div className="empty-state-text">
+                        Municipal hearings and neighborhood community drives will appear here once scheduled.
+                    </div>
+                </div>
+            ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '1.25rem' }}>
+                    {events.map(event => {
+                        const eventDate = new Date(event.date);
+                        const isInterested = interestedEvents[event.id];
+
+                        return (
+                            <div 
+                                key={event.id} 
+                                className="card card-interactive" 
+                                style={{ 
+                                    display: 'flex', 
+                                    flexDirection: 'column', 
+                                    overflow: 'hidden'
+                                }}
+                            >
+                                {/* Header Color Banner */}
+                                <div style={{ 
+                                    background: 'linear-gradient(135deg, var(--slate-900) 0%, #1e293b 100%)', 
+                                    padding: '1.5rem', 
+                                    color: 'white',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '16px',
+                                    position: 'relative'
+                                }}>
+                                    <div style={{
+                                        width: '58px',
+                                        height: '62px',
+                                        borderRadius: 'var(--radius-md)',
+                                        background: 'rgba(255, 255, 255, 0.12)',
+                                        border: '1px solid rgba(255, 255, 255, 0.25)',
+                                        display: 'flex',
+                                        flexDirection: 'column',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        flexShrink: 0,
+                                        backdropFilter: 'blur(4px)'
+                                    }}>
+                                        <span style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#c7d2fe' }}>
+                                            {eventDate.toLocaleString('default', { month: 'short' })}
+                                        </span>
+                                        <span style={{ fontSize: '1.5rem', fontWeight: 800, color: 'white', lineHeight: 1 }}>
+                                            {eventDate.getDate()}
+                                        </span>
+                                    </div>
+
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <h3 style={{ 
+                                            fontSize: '1.15rem', 
+                                            fontWeight: 700, 
+                                            margin: '0 0 4px 0', 
+                                            color: 'white',
+                                            whiteSpace: 'nowrap',
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis'
+                                        }}>
+                                            {event.title}
+                                        </h3>
+                                        <div style={{ fontSize: '0.8rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                            <FaClock size={11} /> {eventDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Body */}
+                                <div style={{ padding: '1.25rem', flex: 1, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: 'var(--slate-600)', fontWeight: 500 }}>
+                                        <FaMapMarkerAlt size={12} color="var(--primary-600)" />
+                                        <span>{event.venue || 'Venue to be announced'}</span>
+                                    </div>
+
+                                    <p style={{ 
+                                        fontSize: '0.9rem', 
+                                        color: 'var(--slate-600)', 
+                                        lineHeight: 1.5,
+                                        margin: '0 0 1rem 0',
+                                        display: '-webkit-box',
+                                        WebkitLineClamp: 3,
+                                        WebkitBoxOrient: 'vertical',
+                                        overflow: 'hidden',
+                                        flex: 1
+                                    }}>
+                                        {event.description}
+                                    </p>
+
+                                    <div style={{ 
+                                        marginTop: 'auto', 
+                                        paddingTop: '0.85rem', 
+                                        borderTop: '1px solid var(--border-color)', 
+                                        display: 'flex', 
+                                        alignItems: 'center', 
+                                        justifyContent: 'space-between',
+                                        gap: '10px',
+                                        flexWrap: 'wrap'
+                                    }}>
+                                        <button
+                                            onClick={() => handleInterested(event.id)}
+                                            className={`btn btn-sm ${isInterested ? 'btn-primary' : 'btn-secondary'}`}
+                                            style={{ flex: '1 1 auto', minWidth: '130px' }}
+                                        >
+                                            <FaThumbsUp size={12} /> {isInterested ? 'Attending' : 'RSVP Interested'}
+                                        </button>
+
+                                        {(event.interested_count > 0 || isInterested) && (
+                                            <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--slate-500)', whiteSpace: 'nowrap' }}>
+                                                {event.interested_count || 1} going
+                                            </span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
         </div>
     );
 };

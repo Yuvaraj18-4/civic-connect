@@ -1,6 +1,6 @@
 const axios = require('axios');
 
-const API_URL = 'http://localhost:3000/api/auth';
+const API_URL = process.env.API_URL || 'http://localhost:5000/api/auth';
 
 async function testSignup() {
     const timestamp = Date.now();

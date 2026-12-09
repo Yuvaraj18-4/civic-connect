@@ -10,13 +10,29 @@ router.get('/', authMiddleware, async (req, res) => {
             where: { user_id: req.user.id },
             order: [['createdAt', 'DESC']]
         });
-        res.json(notifications);
+        const unreadCount = await Notification.count({
+            where: { user_id: req.user.id, read: false }
+        });
+        res.json({ notifications, unreadCount });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }
 });
 
-// Mark as Read (Optional)
+// Mark All as Read
+router.put('/read-all', authMiddleware, async (req, res) => {
+    try {
+        await Notification.update(
+            { read: true },
+            { where: { user_id: req.user.id, read: false } }
+        );
+        res.json({ message: 'All notifications marked as read' });
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// Mark as Read
 router.put('/:id/read', authMiddleware, async (req, res) => {
     try {
         const notification = await Notification.findOne({ where: { id: req.params.id, user_id: req.user.id } });

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { FaBell } from 'react-icons/fa';
+import { FaBell, FaCity, FaSignOutAlt, FaPlus } from 'react-icons/fa';
 
 const Navbar = () => {
     const { user, logout } = useAuth();
@@ -12,28 +12,38 @@ const Navbar = () => {
     };
 
     return (
-        <nav className="navbar">
-            <Link to="/" style={{ fontSize: '1.5rem', fontWeight: 'bold' }}>Civic Connect</Link>
-            <div className="nav-links">
-                <Link to="/issues">Issues</Link>
-                <Link to="/forum">Forum</Link>
-                <Link to="/events">Events</Link>
+        <header className="top-nav" aria-label="Top Navigation">
+            <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '1.25rem', color: 'var(--slate-900)' }}>
+                <FaCity color="var(--primary-600)" />
+                <span>CivicConnect</span>
+            </Link>
+
+            <nav style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <Link to="/issues" className="btn btn-ghost btn-sm">Issues</Link>
+                <Link to="/forum" className="btn btn-ghost btn-sm">Forum</Link>
+                <Link to="/events" className="btn btn-ghost btn-sm">Events</Link>
                 {user ? (
                     <>
-                        {user.role === 'Admin' && <Link to="/admin">Admin</Link>}
-                        {user.role !== 'Admin' && <Link to="/report-issue">Report Issue</Link>}
-                        <Link to="/notifications"><FaBell /></Link>
-                        <Link to="/profile">Profile</Link>
-                        <button onClick={handleLogout} className="btn btn-secondary" style={{ padding: '5px 10px' }}>Logout</button>
+                        {user.role === 'Admin' && <Link to="/admin" className="btn btn-ghost btn-sm">Admin</Link>}
+                        <Link to="/report-issue" className="btn btn-primary btn-sm">
+                            <FaPlus size={11} /> Report Issue
+                        </Link>
+                        <Link to="/notifications" className="btn btn-ghost btn-sm" title="Notifications">
+                            <FaBell />
+                        </Link>
+                        <Link to="/profile" className="btn btn-ghost btn-sm">Profile</Link>
+                        <button onClick={handleLogout} className="btn btn-secondary btn-sm" title="Logout">
+                            <FaSignOutAlt />
+                        </button>
                     </>
                 ) : (
                     <>
-                        <Link to="/login">Login</Link>
-                        <Link to="/signup">Signup</Link>
+                        <Link to="/login" className="btn btn-ghost btn-sm">Sign In</Link>
+                        <Link to="/signup" className="btn btn-primary btn-sm">Join</Link>
                     </>
                 )}
-            </div>
-        </nav>
+            </nav>
+        </header>
     );
 };
 

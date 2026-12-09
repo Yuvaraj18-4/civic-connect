@@ -13,7 +13,7 @@ const Issue = sequelize.define('Issue', {
         allowNull: false
     },
     category: {
-        type: DataTypes.ENUM('Road', 'Water', 'Electricity', 'Garbage', 'Public Safety', 'Other'),
+        type: DataTypes.ENUM('Road', 'Roads & Infrastructure', 'Water', 'Electricity', 'Garbage', 'Public Safety', 'Other'),
         allowNull: false
     },
     description: {

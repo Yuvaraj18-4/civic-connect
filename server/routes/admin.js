@@ -16,18 +16,22 @@ const adminMiddleware = (req, res, next) => {
 router.put('/issues/:id/status', authMiddleware, adminMiddleware, async (req, res) => {
     try {
         const { status } = req.body;
-        const issue = await Issue.findByPk(req.params.id);
+        const issue = await Issue.findByPk(req.params.id, {
+            include: { model: User, as: 'creator', attributes: ['id', 'name'] }
+        });
         if (!issue) return res.status(404).json({ error: 'Issue not found' });
 
         issue.status = status;
         await issue.save();
 
-        // Create Notification
-        await Notification.create({
-            message: `Your issue "${issue.title}" status has been updated to ${status}`,
-            type: 'StatusUpdate',
-            user_id: issue.created_by
-        });
+        // Create Notification if created_by is valid
+        if (issue.created_by) {
+            await Notification.create({
+                message: `Your issue "${issue.title}" status has been updated to ${status}`,
+                type: 'StatusUpdate',
+                user_id: issue.created_by
+            });
+        }
 
         res.json(issue);
     } catch (error) {
@@ -39,7 +43,9 @@ router.put('/issues/:id/status', authMiddleware, adminMiddleware, async (req, re
 router.put('/issues/:id/department', authMiddleware, adminMiddleware, async (req, res) => {
     try {
         const { department } = req.body;
-        const issue = await Issue.findByPk(req.params.id);
+        const issue = await Issue.findByPk(req.params.id, {
+            include: { model: User, as: 'creator', attributes: ['id', 'name'] }
+        });
         if (!issue) return res.status(404).json({ error: 'Issue not found' });
 
         issue.department = department;
@@ -55,6 +61,14 @@ router.put('/issues/:id/department', authMiddleware, adminMiddleware, async (req
 router.get('/analytics', authMiddleware, adminMiddleware, async (req, res) => {
     try {
         const totalIssues = await Issue.count();
+        const totalCitizens = await User.count({ where: { role: 'Citizen' } });
+        const resolvedIssues = await Issue.count({ where: { status: 'Resolved' } });
+        const pendingIssues = await Issue.count({
+            where: {
+                status: ['New', 'In Progress']
+            }
+        });
+
         const issuesByStatus = await Issue.findAll({
             attributes: ['status', [sequelize.fn('COUNT', sequelize.col('status')), 'count']],
             group: ['status']
@@ -64,7 +78,15 @@ router.get('/analytics', authMiddleware, adminMiddleware, async (req, res) => {
             group: ['category']
         });
 
-        res.json({ totalIssues, issuesByStatus, issuesByCategory });
+        res.json({
+            totalIssues,
+            totalCitizens,
+            resolvedIssues,
+            pendingIssues,
+            resolutionRate: totalIssues > 0 ? Math.round((resolvedIssues / totalIssues) * 100) : 0,
+            issuesByStatus,
+            issuesByCategory
+        });
     } catch (error) {
         res.status(500).json({ error: error.message });
     }

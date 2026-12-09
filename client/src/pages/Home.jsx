@@ -1,142 +1,399 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../api';
-import { FaMapMarkerAlt, FaChartLine, FaCalendarCheck, FaPlus, FaArrowRight } from 'react-icons/fa';
+import { 
+    FaMapMarkerAlt, 
+    FaCalendarCheck, 
+    FaThumbsUp, 
+    FaPlusCircle, 
+    FaArrowRight, 
+    FaExclamationCircle,
+    FaComments,
+    FaCalendarAlt,
+    FaClock,
+    FaCheckCircle,
+    FaTools
+} from 'react-icons/fa';
 
 const Home = () => {
     const { user } = useAuth();
     const [recentIssues, setRecentIssues] = useState([]);
     const [upcomingEvents, setUpcomingEvents] = useState([]);
+    const [interestedEvents, setInterestedEvents] = useState({});
+    const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const issuesRes = await api.get('/issues?limit=3'); // Assuming backend supports limit or just slice it
-                const eventsRes = await api.get('/events?limit=3');
-                setRecentIssues(issuesRes.data.slice(0, 3));
-                setUpcomingEvents(eventsRes.data.slice(0, 3));
-            } catch (error) {
-                console.error(error);
-            }
-        };
-        fetchData();
+    const fetchData = useCallback(async () => {
+        try {
+            setLoading(true);
+            const [issuesRes, eventsRes] = await Promise.all([
+                api.get('/issues?limit=4'),
+                api.get('/events?limit=3')
+            ]);
+            setRecentIssues(Array.isArray(issuesRes.data) ? issuesRes.data.slice(0, 4) : []);
+            setUpcomingEvents(Array.isArray(eventsRes.data) ? eventsRes.data.slice(0, 3) : []);
+        } catch (error) {
+            console.error('Error fetching home data:', error);
+        } finally {
+            setLoading(false);
+        }
     }, []);
 
-    const getStatusBadge = (status) => {
-        switch (status) {
-            case 'New': return 'badge badge-new';
-            case 'In Progress': return 'badge badge-progress';
-            case 'Resolved': return 'badge badge-resolved';
-            default: return 'badge';
+    useEffect(() => {
+        fetchData();
+    }, [fetchData]);
+
+    const handleInterested = async (eventId) => {
+        try {
+            const res = await api.post(`/events/${eventId}/interested`);
+            setInterestedEvents(prev => ({ ...prev, [eventId]: true }));
+            setUpcomingEvents(prev =>
+                prev.map(ev => ev.id === eventId ? { ...ev, interested_count: res.data.interested_count } : ev)
+            );
+        } catch (error) {
+            console.error('Error updating interested status:', error);
         }
     };
 
+    const getStatusBadge = (status) => {
+        switch (status) {
+            case 'New': return <span className="badge badge-new"><FaExclamationCircle size={10} /> New</span>;
+            case 'In Progress': return <span className="badge badge-progress"><FaTools size={10} /> In Progress</span>;
+            case 'Resolved': return <span className="badge badge-resolved"><FaCheckCircle size={10} /> Resolved</span>;
+            default: return <span className="badge badge-slate">{status}</span>;
+        }
+    };
+
+    const todayDate = new Date().toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'short',
+        day: 'numeric'
+    });
+
     return (
-        <div>
-            {/* Header */}
-            <div className="flex justify-between items-center mb-4">
-                <div>
-                    <h1 style={{ fontSize: '1.8rem', fontWeight: 'bold', marginBottom: '5px' }}>Welcome back, {user?.name}</h1>
-                    <p>Here's what's happening in your community today.</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+            {/* Hero Civic Welcome Banner */}
+            <div style={{
+                background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
+                color: 'white',
+                borderRadius: 'var(--radius-xl)',
+                padding: 'clamp(1.25rem, 5vw, 2.5rem)',
+                position: 'relative',
+                overflow: 'hidden',
+                boxShadow: '0 10px 25px -5px rgba(15, 23, 42, 0.25)'
+            }}>
+                <div style={{
+                    position: 'absolute',
+                    top: '-40px',
+                    right: '-40px',
+                    width: '260px',
+                    height: '260px',
+                    borderRadius: '50%',
+                    background: 'radial-gradient(circle, rgba(99, 102, 241, 0.2) 0%, rgba(99, 102, 241, 0) 70%)',
+                    pointerEvents: 'none'
+                }} />
+
+                <div style={{ position: 'relative', zIndex: 1, maxWidth: '720px' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '4px 12px', background: 'rgba(255,255,255,0.1)', borderRadius: '20px', fontSize: '0.8rem', fontWeight: 600, color: '#c7d2fe', marginBottom: '1rem', backdropFilter: 'blur(4px)' }}>
+                        <span>📍 City Pulse</span>
+                        <span>•</span>
+                        <span>{todayDate}</span>
+                    </div>
+
+                    <h1 style={{ color: 'white', fontSize: 'clamp(1.5rem, 4vw, 2.2rem)', fontWeight: 800, margin: '0 0 0.75rem 0', letterSpacing: '-0.025em' }}>
+                        Welcome back, {user?.name || 'Citizen'}!
+                    </h1>
+
+                    <p style={{ color: '#cbd5e1', fontSize: 'clamp(0.92rem, 1.8vw, 1.05rem)', margin: '0 0 1.5rem 0', lineHeight: 1.6 }}>
+                        Track neighborhood repairs, participate in civic events, and help make our municipality safer and better together.
+                    </p>
+
+                    <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap' }}>
+                        <Link to="/report-issue" className="btn btn-primary" style={{ padding: '0.75rem 1.4rem', minHeight: '44px' }}>
+                            <FaPlusCircle size={15} /> Report New Issue
+                        </Link>
+                        <Link to="/issues" className="btn btn-secondary" style={{ padding: '0.75rem 1.4rem', background: 'rgba(255, 255, 255, 0.1)', color: 'white', borderColor: 'rgba(255,255,255,0.2)', minHeight: '44px' }}>
+                            Explore Issues &rarr;
+                        </Link>
+                    </div>
                 </div>
-                <Link to="/report-issue" className="btn btn-primary">
-                    Report New Issue
+            </div>
+
+            {/* Core Action Pillars */}
+            <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
+                gap: '1.25rem'
+            }}>
+                <Link to="/report-issue" className="card card-interactive card-padding" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <div style={{
+                        width: '46px',
+                        height: '46px',
+                        borderRadius: 'var(--radius-md)',
+                        background: '#e0e7ff',
+                        color: 'var(--primary-600)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '1.2rem'
+                    }}>
+                        <FaMapMarkerAlt />
+                    </div>
+                    <div>
+                        <h3 style={{ fontSize: '1.15rem', fontWeight: 700, margin: '0 0 0.35rem 0' }}>Report Civic Issue</h3>
+                        <p style={{ fontSize: '0.88rem', color: 'var(--slate-500)', margin: 0 }}>
+                            Spot a pothole, broken streetlight, or leak? Submit with photos & coordinates in seconds.
+                        </p>
+                    </div>
+                    <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--primary-600)' }}>
+                        File a Report <FaArrowRight size={12} />
+                    </div>
+                </Link>
+
+                <Link to="/issues" className="card card-interactive card-padding" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <div style={{
+                        width: '46px',
+                        height: '46px',
+                        borderRadius: 'var(--radius-md)',
+                        background: '#ecfdf5',
+                        color: '#059669',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '1.2rem'
+                    }}>
+                        <FaCheckCircle />
+                    </div>
+                    <div>
+                        <h3 style={{ fontSize: '1.15rem', fontWeight: 700, margin: '0 0 0.35rem 0' }}>Monitor Progress</h3>
+                        <p style={{ fontSize: '0.88rem', color: 'var(--slate-500)', margin: 0 }}>
+                            Track department assignments, status milestones, and official municipal responses.
+                        </p>
+                    </div>
+                    <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: '#059669' }}>
+                        View All Issues <FaArrowRight size={12} />
+                    </div>
+                </Link>
+
+                <Link to="/events" className="card card-interactive card-padding" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <div style={{
+                        width: '46px',
+                        height: '46px',
+                        borderRadius: 'var(--radius-md)',
+                        background: '#f5f3ff',
+                        color: '#7c3aed',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '1.2rem'
+                    }}>
+                        <FaCalendarCheck />
+                    </div>
+                    <div>
+                        <h3 style={{ fontSize: '1.15rem', fontWeight: 700, margin: '0 0 0.35rem 0' }}>Community Events</h3>
+                        <p style={{ fontSize: '0.88rem', color: 'var(--slate-500)', margin: 0 }}>
+                            Join local town halls, volunteer clean-up initiatives, and neighborhood meetings.
+                        </p>
+                    </div>
+                    <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: '#7c3aed' }}>
+                        Browse Calendar <FaArrowRight size={12} />
+                    </div>
                 </Link>
             </div>
 
-            {/* Action Cards */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', marginBottom: '40px' }}>
-                <Link to="/report-issue" className="card card-hover" style={{ padding: '30px', display: 'block', textDecoration: 'none', color: 'inherit' }}>
-                    <div style={{ width: '50px', height: '50px', background: '#dbeafe', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '20px', color: '#2563eb' }}>
-                        <FaMapMarkerAlt size={24} />
+            {/* Split Content: Recent Issues & Upcoming Events */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '1.75rem' }}>
+                {/* Recent Issues Section */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>Recent Community Reports</h2>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--slate-500)', margin: 0 }}>Latest issues reported by neighbors</p>
+                        </div>
+                        <Link to="/issues" className="btn btn-ghost btn-sm" style={{ color: 'var(--primary-600)', fontWeight: 700 }}>
+                            View all &rarr;
+                        </Link>
                     </div>
-                    <h3 style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>Report Issue</h3>
-                    <p>Spot a pothole or broken streetlight? Report it instantly.</p>
-                </Link>
-                <Link to="/issues" className="card card-hover" style={{ padding: '30px', display: 'block', textDecoration: 'none', color: 'inherit' }}>
-                    <div style={{ width: '50px', height: '50px', background: '#dcfce7', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '20px', color: '#166534' }}>
-                        <FaChartLine size={24} />
-                    </div>
-                    <h3 style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>Track Progress</h3>
-                    <p>See real-time updates on reported issues in your area.</p>
-                </Link>
-                <Link to="/events" className="card card-hover" style={{ padding: '30px', display: 'block', textDecoration: 'none', color: 'inherit' }}>
-                    <div style={{ width: '50px', height: '50px', background: '#f3e8ff', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '20px', color: '#9333ea' }}>
-                        <FaCalendarCheck size={24} />
-                    </div>
-                    <h3 style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>Join Events</h3>
-                    <p>Participate in town halls and community drives.</p>
-                </Link>
-            </div>
 
-            {/* Recent Issues & Upcoming Events */}
-            <div style={{ display: 'flex', gap: '30px', flexWrap: 'wrap' }}>
-                {/* Recent Issues */}
-                <div style={{ flex: 2, minWidth: '300px' }}>
-                    <div className="flex justify-between items-center mb-4">
-                        <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', margin: 0 }}>Recent Issues</h2>
-                        <Link to="/issues" style={{ color: 'var(--primary-color)', fontWeight: '600', fontSize: '0.9rem' }}>View All</Link>
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                        {recentIssues.map(issue => (
-                            <div key={issue.id} className="card" style={{ display: 'flex', gap: '15px', padding: '15px', alignItems: 'center' }}>
-                                <div style={{ width: '80px', height: '80px', borderRadius: '8px', overflow: 'hidden', flexShrink: 0, background: '#eee' }}>
-                                    {issue.image ? (
-                                        <img src={issue.image} alt={issue.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                                    ) : (
-                                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>No Img</div>
-                                    )}
-                                </div>
-                                <div style={{ flex: 1 }}>
-                                    <div className="flex justify-between items-start">
-                                        <h3 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '5px' }}>{issue.title}</h3>
-                                        <span className={getStatusBadge(issue.status)}>{issue.status}</span>
-                                    </div>
-                                    <p style={{ fontSize: '0.9rem', marginBottom: '5px', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{issue.description}</p>
-                                    <div style={{ fontSize: '0.8rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                        <FaMapMarkerAlt size={10} /> {issue.location || 'Unknown Location'}
-                                    </div>
-                                </div>
+                    {loading ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {[1, 2, 3].map(i => (
+                                <div key={i} className="card" style={{ padding: '16px', height: '80px', background: 'var(--slate-100)', opacity: 0.6 }} />
+                            ))}
+                        </div>
+                    ) : recentIssues.length === 0 ? (
+                        <div className="empty-state">
+                            <div className="empty-state-icon">
+                                <FaExclamationCircle size={24} />
                             </div>
-                        ))}
-                    </div>
-                </div>
-
-                {/* Upcoming Events */}
-                <div style={{ flex: 1.5, minWidth: '300px' }}>
-                    <div className="flex justify-between items-center mb-4">
-                        <h2 style={{ fontSize: '1.25rem', fontWeight: 'bold', margin: 0 }}>Upcoming Events</h2>
-                        <Link to="/events" style={{ color: 'var(--primary-color)', fontWeight: '600', fontSize: '0.9rem' }}>View All</Link>
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                        {upcomingEvents.map(event => (
-                            <div key={event.id} className="card" style={{ padding: '20px' }}>
-                                <div style={{ display: 'flex', gap: '15px' }}>
-                                    <div style={{
-                                        background: '#eff6ff',
-                                        borderRadius: '8px',
-                                        padding: '10px',
+                            <div className="empty-state-title">No issues reported yet</div>
+                            <div className="empty-state-text">Everything looks clear in your neighborhood! Report the first issue if you see one.</div>
+                            <Link to="/report-issue" className="btn btn-primary btn-sm">Report Issue</Link>
+                        </div>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {recentIssues.map(issue => (
+                                <Link
+                                    key={issue.id}
+                                    to={`/issues/${issue.id}`}
+                                    className="card card-interactive"
+                                    style={{
                                         display: 'flex',
-                                        flexDirection: 'column',
+                                        gap: '14px',
+                                        padding: '14px',
                                         alignItems: 'center',
-                                        justifyContent: 'center',
-                                        width: '60px',
-                                        height: '60px',
-                                        color: 'var(--primary-color)'
+                                        textDecoration: 'none',
+                                        color: 'inherit'
+                                    }}
+                                >
+                                    <div style={{
+                                        width: '64px',
+                                        height: '64px',
+                                        borderRadius: 'var(--radius-md)',
+                                        overflow: 'hidden',
+                                        flexShrink: 0,
+                                        background: 'var(--slate-100)',
+                                        border: '1px solid var(--border-color)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center'
                                     }}>
-                                        <span style={{ fontSize: '0.8rem', fontWeight: 'bold', textTransform: 'uppercase' }}>{new Date(event.date).toLocaleString('default', { month: 'short' })}</span>
-                                        <span style={{ fontSize: '1.2rem', fontWeight: 'bold' }}>{new Date(event.date).getDate()}</span>
+                                        {issue.image ? (
+                                            <img
+                                                src={issue.image}
+                                                alt={issue.title}
+                                                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                            />
+                                        ) : (
+                                            <FaExclamationCircle color="var(--slate-300)" size={22} />
+                                        )}
                                     </div>
-                                    <div>
-                                        <h3 style={{ fontSize: '1rem', fontWeight: 'bold', marginBottom: '5px' }}>{event.title}</h3>
-                                        <p style={{ fontSize: '0.85rem', marginBottom: '10px' }}>{new Date(event.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • {event.venue}</p>
-                                        <button className="btn btn-secondary" style={{ padding: '5px 15px', fontSize: '0.8rem' }}>Interested</button>
+
+                                    <div style={{ flex: 1, minWidth: 0 }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
+                                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-500)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                                {issue.category}
+                                            </span>
+                                            {getStatusBadge(issue.status)}
+                                        </div>
+
+                                        <h4 style={{
+                                            fontSize: '0.98rem',
+                                            fontWeight: 700,
+                                            margin: '0 0 4px 0',
+                                            whiteSpace: 'nowrap',
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis',
+                                            color: 'var(--slate-900)'
+                                        }}>
+                                            {issue.title}
+                                        </h4>
+
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--slate-500)' }}>
+                                            <FaMapMarkerAlt size={11} color="var(--slate-400)" />
+                                            <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {issue.location || 'Location unspecified'}
+                                            </span>
+                                        </div>
                                     </div>
-                                </div>
-                            </div>
-                        ))}
+                                </Link>
+                            ))}
+                        </div>
+                    )}
+                </div>
+
+                {/* Upcoming Events Section */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div>
+                            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>Upcoming Local Events</h2>
+                            <p style={{ fontSize: '0.85rem', color: 'var(--slate-500)', margin: 0 }}>Participate in municipal gatherings</p>
+                        </div>
+                        <Link to="/events" className="btn btn-ghost btn-sm" style={{ color: 'var(--primary-600)', fontWeight: 700 }}>
+                            View all &rarr;
+                        </Link>
                     </div>
+
+                    {loading ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {[1, 2].map(i => (
+                                <div key={i} className="card" style={{ padding: '16px', height: '100px', background: 'var(--slate-100)', opacity: 0.6 }} />
+                            ))}
+                        </div>
+                    ) : upcomingEvents.length === 0 ? (
+                        <div className="empty-state">
+                            <div className="empty-state-icon">
+                                <FaCalendarAlt size={24} />
+                            </div>
+                            <div className="empty-state-title">No upcoming events scheduled</div>
+                            <div className="empty-state-text">Check back soon for city hall hearings, ward meetings, and green volunteer drives.</div>
+                        </div>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                            {upcomingEvents.map(event => {
+                                const eventDate = new Date(event.date);
+                                const isInterested = interestedEvents[event.id];
+
+                                return (
+                                    <div key={event.id} className="card" style={{ padding: '16px' }}>
+                                        <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
+                                            {/* Date Pill Box */}
+                                            <div style={{
+                                                width: '54px',
+                                                height: '58px',
+                                                borderRadius: 'var(--radius-md)',
+                                                background: 'linear-gradient(180deg, var(--primary-50) 0%, #ffffff 100%)',
+                                                border: '1px solid var(--primary-200)',
+                                                display: 'flex',
+                                                flexDirection: 'column',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                flexShrink: 0,
+                                                boxShadow: 'var(--shadow-xs)'
+                                            }}>
+                                                <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--primary-600)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                                    {eventDate.toLocaleString('default', { month: 'short' })}
+                                                </span>
+                                                <span style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--slate-900)', lineHeight: 1 }}>
+                                                    {eventDate.getDate()}
+                                                </span>
+                                            </div>
+
+                                            {/* Event Info */}
+                                            <div style={{ flex: 1, minWidth: 0 }}>
+                                                <h4 style={{ fontSize: '1rem', fontWeight: 700, margin: '0 0 4px 0', color: 'var(--slate-900)' }}>
+                                                    {event.title}
+                                                </h4>
+
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.8rem', color: 'var(--slate-500)', marginBottom: '8px', flexWrap: 'wrap' }}>
+                                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                        <FaClock size={11} /> {eventDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                                    </span>
+                                                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                                        <FaMapMarkerAlt size={11} /> {event.venue || 'Venue TBA'}
+                                                    </span>
+                                                </div>
+
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+                                                    <button
+                                                        onClick={() => handleInterested(event.id)}
+                                                        className={`btn btn-sm ${isInterested ? 'btn-primary' : 'btn-secondary'}`}
+                                                    >
+                                                        <FaThumbsUp size={11} /> {isInterested ? 'Attending' : 'RSVP Interested'}
+                                                    </button>
+                                                    {(event.interested_count > 0 || isInterested) && (
+                                                        <span style={{ fontSize: '0.8rem', color: 'var(--slate-500)', fontWeight: 600 }}>
+                                                            {event.interested_count || 1} neighbor{event.interested_count === 1 ? '' : 's'} going
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
