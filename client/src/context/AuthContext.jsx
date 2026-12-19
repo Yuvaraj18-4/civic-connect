@@ -1,14 +1,15 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useState, useEffect, useContext } from 'react';
-import api from '../api';
+import { STORAGE_KEYS } from '../config/constants';
+import { fetchCurrentUser, loginUser, registerUser } from '../services/authService';
 
-const AuthContext = createContext();
+export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(() => {
         try {
-            const token = localStorage.getItem('token');
-            const storedUser = localStorage.getItem('user');
+            const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
+            const storedUser = localStorage.getItem(STORAGE_KEYS.USER);
             if (token && storedUser) {
                 return JSON.parse(storedUser);
             }
@@ -26,7 +27,7 @@ export const AuthProvider = ({ children }) => {
         window.addEventListener('auth-logout', handleAuthLogout);
 
         const verifyAuth = async () => {
-            const token = localStorage.getItem('token');
+            const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
             if (!token) {
                 setUser(null);
                 setLoading(false);
@@ -34,13 +35,13 @@ export const AuthProvider = ({ children }) => {
             }
 
             try {
-                const res = await api.get('/auth/me');
+                const res = await fetchCurrentUser();
                 setUser(res.data);
-                localStorage.setItem('user', JSON.stringify(res.data));
+                localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(res.data));
             } catch (err) {
                 console.warn('Session verification failed, logging out:', err);
-                localStorage.removeItem('token');
-                localStorage.removeItem('user');
+                localStorage.removeItem(STORAGE_KEYS.TOKEN);
+                localStorage.removeItem(STORAGE_KEYS.USER);
                 setUser(null);
             } finally {
                 setLoading(false);
@@ -55,31 +56,31 @@ export const AuthProvider = ({ children }) => {
     }, []);
 
     const login = async (email, password) => {
-        const res = await api.post('/auth/login', { email, password });
-        localStorage.setItem('token', res.data.token);
-        localStorage.setItem('user', JSON.stringify(res.data.user));
+        const res = await loginUser(email, password);
+        localStorage.setItem(STORAGE_KEYS.TOKEN, res.data.token);
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(res.data.user));
         setUser(res.data.user);
         return res.data.user;
     };
 
     const register = async (userData) => {
-        const res = await api.post('/auth/register', userData);
-        localStorage.setItem('token', res.data.token);
-        localStorage.setItem('user', JSON.stringify(res.data.user));
+        const res = await registerUser(userData);
+        localStorage.setItem(STORAGE_KEYS.TOKEN, res.data.token);
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(res.data.user));
         setUser(res.data.user);
         return res.data.user;
     };
 
     const updateUser = (updatedUser) => {
         const merged = { ...user, ...updatedUser };
-        localStorage.setItem('user', JSON.stringify(merged));
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(merged));
         setUser(merged);
         return merged;
     };
 
     const logout = () => {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
+        localStorage.removeItem(STORAGE_KEYS.TOKEN);
+        localStorage.removeItem(STORAGE_KEYS.USER);
         setUser(null);
     };
 

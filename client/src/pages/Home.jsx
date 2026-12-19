@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
-import api from '../api';
+import useAuth from '../hooks/useAuth';
+import { fetchIssues } from '../services/issueService';
+import { fetchEvents, markEventInterested } from '../services/eventService';
+import StatusBadge from '../components/common/StatusBadge';
+import { formatLongDate } from '../utils/dateUtils';
 import { 
     FaMapMarkerAlt, 
     FaCalendarCheck, 
@@ -9,11 +12,9 @@ import {
     FaPlusCircle, 
     FaArrowRight, 
     FaExclamationCircle,
-    FaComments,
-    FaCalendarAlt,
-    FaClock,
     FaCheckCircle,
-    FaTools
+    FaCalendarAlt,
+    FaClock
 } from 'react-icons/fa';
 
 const Home = () => {
@@ -21,17 +22,24 @@ const Home = () => {
     const [recentIssues, setRecentIssues] = useState([]);
     const [upcomingEvents, setUpcomingEvents] = useState([]);
     const [interestedEvents, setInterestedEvents] = useState({});
+    const [pendingRsvp, setPendingRsvp] = useState({});
     const [loading, setLoading] = useState(true);
 
     const fetchData = useCallback(async () => {
         try {
             setLoading(true);
             const [issuesRes, eventsRes] = await Promise.all([
-                api.get('/issues?limit=4'),
-                api.get('/events?limit=3')
+                fetchIssues({ limit: 4 }),
+                fetchEvents({ limit: 3 })
             ]);
             setRecentIssues(Array.isArray(issuesRes.data) ? issuesRes.data.slice(0, 4) : []);
-            setUpcomingEvents(Array.isArray(eventsRes.data) ? eventsRes.data.slice(0, 3) : []);
+            const eventsList = Array.isArray(eventsRes.data) ? eventsRes.data.slice(0, 3) : [];
+            setUpcomingEvents(eventsList);
+            const initialInterested = {};
+            eventsList.forEach(ev => {
+                if (ev.userInterested) initialInterested[ev.id] = true;
+            });
+            setInterestedEvents(initialInterested);
         } catch (error) {
             console.error('Error fetching home data:', error);
         } finally {
@@ -44,31 +52,23 @@ const Home = () => {
     }, [fetchData]);
 
     const handleInterested = async (eventId) => {
+        if (pendingRsvp[eventId]) return;
         try {
-            const res = await api.post(`/events/${eventId}/interested`);
-            setInterestedEvents(prev => ({ ...prev, [eventId]: true }));
+            setPendingRsvp(prev => ({ ...prev, [eventId]: true }));
+            const res = await markEventInterested(eventId);
+            const isNowInterested = res.data.interested ?? true;
+            setInterestedEvents(prev => ({ ...prev, [eventId]: isNowInterested }));
             setUpcomingEvents(prev =>
                 prev.map(ev => ev.id === eventId ? { ...ev, interested_count: res.data.interested_count } : ev)
             );
         } catch (error) {
             console.error('Error updating interested status:', error);
+        } finally {
+            setPendingRsvp(prev => ({ ...prev, [eventId]: false }));
         }
     };
 
-    const getStatusBadge = (status) => {
-        switch (status) {
-            case 'New': return <span className="badge badge-new"><FaExclamationCircle size={10} /> New</span>;
-            case 'In Progress': return <span className="badge badge-progress"><FaTools size={10} /> In Progress</span>;
-            case 'Resolved': return <span className="badge badge-resolved"><FaCheckCircle size={10} /> Resolved</span>;
-            default: return <span className="badge badge-slate">{status}</span>;
-        }
-    };
-
-    const todayDate = new Date().toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'short',
-        day: 'numeric'
-    });
+    const todayDate = formatLongDate(new Date());
 
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
@@ -274,7 +274,7 @@ const Home = () => {
                                             <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-500)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                                                 {issue.category}
                                             </span>
-                                            {getStatusBadge(issue.status)}
+                                            <StatusBadge status={issue.status} />
                                         </div>
 
                                         <h4 style={{
@@ -377,6 +377,7 @@ const Home = () => {
                                                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
                                                     <button
                                                         onClick={() => handleInterested(event.id)}
+                                                        disabled={!!pendingRsvp[event.id]}
                                                         className={`btn btn-sm ${isInterested ? 'btn-primary' : 'btn-secondary'}`}
                                                     >
                                                         <FaThumbsUp size={11} /> {isInterested ? 'Attending' : 'RSVP Interested'}
